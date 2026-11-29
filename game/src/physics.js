@@ -76,6 +76,7 @@ export function createWorld(onImpact) {
     bodies: [],
     joints: [],
     particles: [],
+    skyhookZones: null, // { water, target } saat mode Skyhook Yard aktif
     gravity: CONFIG.gravity,
     gravityScale: 1,
     grab: null, // { body, lx, ly, tx, ty }
@@ -99,6 +100,7 @@ export function createWorld(onImpact) {
       this.joints = [];
       this.particles = [];
       this.grab = null;
+      this.skyhookZones = null;
     },
 
     addDistanceJoint(a, b, ax, ay, bx, by) {
@@ -276,7 +278,7 @@ function worldToLocal(body, wx, wy) {
   return { x: dx * c - dy * s, y: dx * s + dy * c };
 }
 
-export { worldToLocal };
+export { localToWorld, worldToLocal };
 
 // ---- deteksi tabrakan -----------------------------------------------------
 

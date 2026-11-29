@@ -78,6 +78,22 @@ export function applyShot(game, name, seed) {
     return 'vehicle';
   }
 
+  if (name === 'skyhook') {
+    // Kereta roket + kargo terikat sedang terbang di atas kolam air.
+    game.hideTitle();
+    game.enableSkyhook();
+    game.thrustHeld = true;
+    game.steerHeld = 1;
+    for (let i = 0; i < 54; i++) {
+      game.skyhookStep(1 / 60);
+      world.step(1 / 60);
+    }
+    game.thrustHeld = false;
+    game.steerHeld = 0;
+    settle(game, 0.25);
+    return 'skyhook';
+  }
+
   return '';
 }
 
@@ -96,6 +112,25 @@ export function exposeTaman(game, screen) {
     get bodies() { return game.world.bodies.length; },
     get dynamicBodies() { return game.world.bodies.filter((b) => !b.fixed).length; },
     get tallestMeters() { return game.tallestMeters; },
+    // Status Skyhook Yard (null bila mode tidak aktif).
+    get skyhook() {
+      const sk = game.skyhook;
+      if (!sk) return null;
+      const c = sk.cart && sk.cart.chassis;
+      return {
+        active: true,
+        cartX: c ? c.x : null,
+        cartY: c ? c.y : null,
+        cartVx: c ? c.vx : null,
+        cartVy: c ? c.vy : null,
+        joints: game.world.joints.length,
+        delivered: sk.delivered,
+        zones: game.world.skyhookZones,
+        crates: game.world.bodies
+          .filter((b) => b.kind === 'crate')
+          .map((b) => ({ x: b.x, y: b.y, delivered: !!b.delivered, cargo: !!b.cargo })),
+      };
+    },
     // Diagnostik: semua benda dinamis (jenis, posisi, kecepatan, sudut).
     get debugBodies() {
       return game.world.bodies.filter((b) => !b.fixed).map((b) => ({

@@ -24,11 +24,28 @@ export const CONFIG = {
     wheel: '#3a3a3a',
     crate: '#7b5ea7',
     chassis: '#e63946',
+    rocket: '#f77f00',
     ground: '#57a773',
     wall: '#8d99ae',
   },
   // Tantangan utama: menara setinggi ini (meter) dianggap selesai.
   towerGoalMeters: 8,
+  // Skyhook Yard: kolam air di tengah, zona target di kanan.
+  // Peti (kargo) yang pusatnya masuk ke air tenggelam; yang sampai
+  // ke zona target dihitung terkirim.
+  skyhook: {
+    water: { x0: 360, x1: 1020, top: 620 },
+    target: { x0: 1040, x1: 1260, y0: 520 },
+    thrustAccel: 1000,
+    steerAccel: 900,
+    deliveryScore: 100,
+    strapDistance: 110,
+    // Batas kecepatan rakitan roket supaya penerbangan terkendali
+    // (tanpa batas, dorongan menahan Spasi akan melesat tanpa henti).
+    maxRiseSpeed: 380,
+    maxFlySpeed: 450,
+    maxFallSpeed: 700,
+  },
   // Jarak pandang jejak gerak: berapa titik terakhir yang digambar.
   trailLength: 14,
 };
@@ -54,4 +71,5 @@ export const PRESETS = [
   { id: 'domino', label: 'Domino' },
   { id: 'pyramid', label: 'Piramida' },
   { id: 'ramp', label: 'Jalan Miring' },
+  { id: 'skyhook', label: 'Skyhook Yard' },
 ];

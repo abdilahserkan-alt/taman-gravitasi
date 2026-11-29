@@ -92,7 +92,52 @@ export function spawnVehicle(world, x, y) {
   return { chassis, wheelBack, wheelFront };
 }
 
+// Kereta roket: sasis + dua roda seperti kendaraan biasa, tapi sasisnya
+// berwarna oranye dan bisa didorong roket (lihat main.js skyhookPhysics).
+export function spawnRocketCart(world, x, y) {
+  const chassis = world.addBody(makeBody({
+    shape: 'rect', kind: 'rocket', x, y, w: 130, h: 34,
+    color: CONFIG.colors.rocket, restitution: 0.15, density: 1,
+  }));
+  const wheelBack = spawnWheel(world, x - 42, y + 43, 26);
+  const wheelFront = spawnWheel(world, x + 42, y + 43, 26);
+  if (chassis && wheelBack) world.addDistanceJoint(chassis, wheelBack, -42, 17, 0, 0);
+  if (chassis && wheelFront) world.addDistanceJoint(chassis, wheelFront, 42, 17, 0, 0);
+  return { chassis, wheelBack, wheelFront };
+}
+
+// Mengikat peti ke sasis kereta roket dengan sendi jarak (tali): peti
+// ikut terbang bersama kereta, bukan jatuh. Mengembalikan sendi baru,
+// atau null bila keduanya sudah terikat.
+export function strapCargo(world, chassis, crate) {
+  if (!chassis || !crate) return null;
+  if (world.joints.some((j) => (j.a === chassis && j.b === crate) || (j.a === crate && j.b === chassis))) {
+    return null;
+  }
+  crate.cargo = true;
+  return world.addDistanceJoint(chassis, crate, 0, -17, 0, 0);
+}
+
 // ---- preset adegan ---------------------------------------------------------
+
+// Skyhook Yard: landasan peluncuran di kiri, kolam air di tengah, zona
+// target di kanan. Kereta roket muncul dengan satu peti kargo yang
+// sudah terikat di atasnya, plus satu peti cadangan dan papan di landasan.
+export function buildSkyhookYard(world) {
+  world.skyhookZones = {
+    water: { ...CONFIG.skyhook.water },
+    target: { ...CONFIG.skyhook.target },
+  };
+  const cart = spawnRocketCart(world, 180, CONFIG.groundTop - 69);
+  let cargo = null;
+  if (cart.chassis) {
+    cargo = spawnCrate(world, 180, CONFIG.groundTop - 69 - 17 - 29 - 2, 58);
+    if (cargo) strapCargo(world, cart.chassis, cargo);
+  }
+  spawnCrate(world, 330, CONFIG.groundTop - 29, 58);
+  spawnPlank(world, 330, CONFIG.groundTop - 100, 0);
+  return { cart, cargo };
+}
 
 export function buildTower(world, seed = 1) {
   const baseX = 200; // sisi kiri, jauh dari piramida di tengah

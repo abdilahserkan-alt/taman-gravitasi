@@ -13,7 +13,12 @@ export function createInput(canvas, game) {
     tool: 'box',
     mouse: { x: 0, y: 0, down: false },
     hoverBody: null,
+    keys: { left: false, right: false },
   };
+
+  function updateSteer() {
+    game.steerHeld = (input.keys.right ? 1 : 0) - (input.keys.left ? 1 : 0);
+  }
 
   function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
@@ -104,8 +109,29 @@ export function createInput(canvas, game) {
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'BUTTON')) {
-      if (event.key !== ' ') return;
+    // Di mode Skyhook Yard, Spasi menahan pendorong roket (bukan jeda);
+    // jeda pindah ke P. Tombol permainan tetap jalan walau fokus ada di
+    // tombol antarmuka; hanya kolom isian yang menghalangi.
+    if (event.target && event.target.tagName === 'INPUT' && event.key !== ' ') return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (game.skyhook) game.thrustHeld = true;
+      else game.togglePause();
+      return;
+    }
+    if (event.code === 'KeyA' || event.code === 'ArrowLeft') {
+      input.keys.left = true;
+      updateSteer();
+      return;
+    }
+    if (event.code === 'KeyD' || event.code === 'ArrowRight') {
+      input.keys.right = true;
+      updateSteer();
+      return;
+    }
+    if (event.key === 'p' || event.key === 'P') {
+      game.togglePause();
+      return;
     }
     const tool = TOOLS.find((t) => t.key === event.key);
     if (tool) {
@@ -113,15 +139,28 @@ export function createInput(canvas, game) {
       game.refreshToolbar();
       return;
     }
-    if (event.code === 'Space') {
-      event.preventDefault();
-      game.togglePause();
-    } else if (event.key === 'g' || event.key === 'G') {
+    if (event.key === 'g' || event.key === 'G') {
       game.flipGravity();
     } else if (event.key === 'c' || event.key === 'C') {
       game.clearAll();
     } else if (event.key === 'r' || event.key === 'R') {
       game.restart();
+    }
+  });
+
+  window.addEventListener('keyup', (event) => {
+    if (event.code === 'Space') {
+      game.thrustHeld = false;
+      return;
+    }
+    if (event.code === 'KeyA' || event.code === 'ArrowLeft') {
+      input.keys.left = false;
+      updateSteer();
+      return;
+    }
+    if (event.code === 'KeyD' || event.code === 'ArrowRight') {
+      input.keys.right = false;
+      updateSteer();
     }
   });
 

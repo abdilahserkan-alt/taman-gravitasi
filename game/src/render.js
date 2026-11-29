@@ -4,7 +4,7 @@
 // Semua gambar digambar dengan kode — tanpa berkas gambar.
 
 import { CONFIG } from './config.js';
-import { rectVertices } from './physics.js';
+import { localToWorld, rectVertices } from './physics.js';
 import { makeRandom } from './random.js';
 
 // Awan dan rumput dibuat sekali dari bibit tetap supaya tidak berkedip.
@@ -59,10 +59,88 @@ function shade(hex, amount) {
 export function drawWorld(ctx, world, time, trails) {
   drawSky(ctx, time);
   drawGround(ctx);
+  if (world.skyhookZones) {
+    drawWater(ctx, world.skyhookZones.water, time);
+    drawTargetZone(ctx, world.skyhookZones.target, time);
+  }
   drawTrails(ctx, trails);
   for (const body of world.bodies) drawBody(ctx, body);
+  if (world.skyhookZones) drawStraps(ctx, world);
   drawParticles(ctx, world.particles);
   if (world.grab) drawGrabLine(ctx, world.grab);
+}
+
+// Kolam air Skyhook Yard: permukaan bergelombang di atas tanah.
+function drawWater(ctx, water, time) {
+  const grad = ctx.createLinearGradient(0, water.top, 0, CONFIG.height);
+  grad.addColorStop(0, 'rgba(33, 158, 188, 0.9)');
+  grad.addColorStop(1, 'rgba(2, 62, 138, 0.95)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(water.x0, water.top, water.x1 - water.x0, CONFIG.height - water.top);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let x = water.x0; x <= water.x1; x += 16) {
+    const y = water.top + Math.sin(x * 0.03 + time * 2.2) * 3;
+    if (x === water.x0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AIR — JANGAN JATUH!', (water.x0 + water.x1) / 2, water.top + 28);
+}
+
+// Zona target di kanan: kotak hijau bergaris putus-putus + bendera.
+function drawTargetZone(ctx, target, time) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(128, 237, 153, 0.35)';
+  ctx.fillRect(target.x0, target.y0, target.x1 - target.x0, CONFIG.groundTop - target.y0);
+  ctx.strokeStyle = '#2a9d8f';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 8]);
+  ctx.strokeRect(target.x0, target.y0, target.x1 - target.x0, CONFIG.groundTop - target.y0);
+  ctx.setLineDash([]);
+  // Tiang bendera di sudut kanan zona.
+  const poleX = target.x1 - 16;
+  ctx.strokeStyle = '#1d3557';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(poleX, CONFIG.groundTop);
+  ctx.lineTo(poleX, target.y0 + 8);
+  ctx.stroke();
+  ctx.fillStyle = '#80ed99';
+  ctx.beginPath();
+  ctx.moveTo(poleX, target.y0 + 8);
+  ctx.lineTo(poleX + 34 + Math.sin(time * 3) * 4, target.y0 + 20);
+  ctx.lineTo(poleX, target.y0 + 32);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#1d3557';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('ZONA TARGET', (target.x0 + target.x1) / 2, target.y0 + 28);
+  ctx.restore();
+}
+
+// Tali yang mengikat peti kargo ke kereta roket.
+function drawStraps(ctx, world) {
+  ctx.save();
+  ctx.strokeStyle = '#5a3e1b';
+  ctx.lineWidth = 3;
+  for (const joint of world.joints) {
+    const isStrap = (joint.a.kind === 'rocket' && joint.b.kind === 'crate')
+      || (joint.b.kind === 'rocket' && joint.a.kind === 'crate');
+    if (!isStrap) continue;
+    const pa = localToWorld(joint.a, joint.ax, joint.ay);
+    const pb = localToWorld(joint.b, joint.bx, joint.by);
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawSky(ctx, time) {
@@ -237,12 +315,22 @@ function drawBody(ctx, body) {
       ctx.moveTo(hw, -hh);
       ctx.lineTo(-hw, hh);
       ctx.stroke();
-    } else if (body.kind === 'chassis') {
+    } else if (body.kind === 'chassis' || body.kind === 'rocket') {
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.beginPath();
       ctx.roundRect(-hw + 16, -hh + 6, 26, 14, 3);
       ctx.roundRect(hw - 46, -hh + 6, 26, 14, 3);
       ctx.fill();
+      if (body.kind === 'rocket') {
+        // Nosel roket di bawah sasis.
+        ctx.fillStyle = '#f77f00';
+        ctx.beginPath();
+        ctx.moveTo(-14, hh - 2);
+        ctx.lineTo(14, hh - 2);
+        ctx.lineTo(0, hh + 12);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else if (body.kind === 'box') {
       ctx.beginPath();
       ctx.moveTo(-hw + 6, -hh + 6);

@@ -11,7 +11,7 @@ import { applyShot, exposeTaman, markShotReady, shotNameFromUrl } from './shots.
 import { seedFromUrl } from './random.js';
 import {
   buildBridge, buildBounds, buildDominoes, buildOpeningScene, buildPyramid,
-  buildRamp, buildTower,
+  buildRamp, buildSkyhookYard, buildTower, strapCargo,
 } from './world.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -29,6 +29,16 @@ const game = {
   lastFrame: 0,
   trails: new Map(),
   presetButtons: {},
+  // Mode Skyhook Yard: null bila tidak aktif, kalau tidak { cart, delivered }.
+  skyhook: null,
+  // Kendali roket: Spasi / tombol Dorong menahan thrustHeld; A/D atau
+  // panah kiri-kanan mengisi steerHeld (-1, 0, 1); tombol layar mengisi
+  // btnLeft / btnRight. Dibaca tiap frame oleh skyhookPhysics.
+  thrustHeld: false,
+  steerHeld: 0,
+  btnLeft: false,
+  btnRight: false,
+  toastTimer: 0,
 };
 
 // ---- skor dan tantangan ----------------------------------------------------
@@ -102,7 +112,125 @@ game.clearAll = function clearAll() {
   game.tallestMeters = 0;
   game.collapseBonus = 0;
   game.trails.clear();
+  game.skyhook = null;
+  game.thrustHeld = false;
+  game.steerHeld = 0;
+  game.btnLeft = false;
+  game.btnRight = false;
+  document.getElementById('skyhook-banner').classList.add('hidden');
+  document.getElementById('skyhook-controls').classList.add('hidden');
+  document.getElementById('skyhook-toast').classList.add('hidden');
   updateHud();
+};
+
+// ---- mode Skyhook Yard -------------------------------------------------------
+
+function effectiveSteer() {
+  let steer = game.steerHeld || 0;
+  if (game.btnLeft) steer -= 1;
+  if (game.btnRight) steer += 1;
+  return Math.max(-1, Math.min(1, steer));
+}
+
+// Pesan singkat di tengah layar, hilang sendiri setelah 2,6 detik.
+game.showSkyhookMessage = function showSkyhookMessage(text) {
+  const toast = document.getElementById('skyhook-toast');
+  toast.textContent = text;
+  toast.classList.remove('hidden');
+  clearTimeout(game.toastTimer);
+  game.toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+};
+
+// Memulai mode Skyhook Yard: adegan lama dibersihkan, lalu yard dibangun
+// (landasan, kolam air, zona target, kereta roket + kargo terikat).
+game.enableSkyhook = function enableSkyhook() {
+  game.clearAll();
+  const built = buildSkyhookYard(game.world);
+  game.skyhook = { cart: built.cart, cargo: built.cargo, delivered: 0 };
+  game.started = true;
+  game.paused = false;
+  document.getElementById('title-screen').classList.add('hidden');
+  document.getElementById('btn-pause').textContent = 'Jeda';
+  document.getElementById('skyhook-banner').classList.remove('hidden');
+  document.getElementById('skyhook-controls').classList.remove('hidden');
+  updateHud();
+};
+
+// Satu langkah kendali roket + aturan yard: dorongan, setir, ikat kargo
+// yang diletakkan dekat kereta, kirim kargo yang sampai, tenggelamkan
+// kargo yang menyentuh air. Dipanggil tiap frame (dan tiap langkah
+// simulasi oleh adegan tangkapan layar).
+function skyhookPhysics(dt) {
+  const sk = game.skyhook;
+  if (!sk || !sk.cart || !sk.cart.chassis) return;
+  const chassis = sk.cart.chassis;
+  // Bagian kereta yang ikut didorong: sasis, kedua roda, dan peti kargo
+  // yang terikat — semuanya mendapat percepatan yang sama supaya
+  // rakitan terangkat serentak dan sendi tidak tertarik lepas.
+  const parts = [chassis, sk.cart.wheelBack, sk.cart.wheelFront].filter(Boolean);
+  for (const joint of game.world.joints) {
+    if (joint.a === chassis && joint.b.kind === 'crate') parts.push(joint.b);
+    else if (joint.b === chassis && joint.a.kind === 'crate') parts.push(joint.a);
+  }
+  const z = CONFIG.skyhook;
+  if (game.thrustHeld) {
+    for (const part of parts) part.vy -= z.thrustAccel * dt;
+    // Api pendorong di bawah sasis.
+    const c = Math.cos(chassis.angle);
+    const s = Math.sin(chassis.angle);
+    const nx = chassis.x - s * 20;
+    const ny = chassis.y + c * 20;
+    game.world.spawnParticles(nx, ny, 2, '#ff9f1c', 190);
+    game.world.spawnParticles(nx, ny, 1, '#ffd166', 150);
+  }
+  const steer = effectiveSteer();
+  if (steer !== 0) {
+    for (const part of parts) part.vx += steer * z.steerAccel * dt;
+  }
+  // Batas kecepatan: rakitan tidak boleh melesat tanpa henti.
+  for (const part of parts) {
+    if (part.vy < -z.maxRiseSpeed) part.vy = -z.maxRiseSpeed;
+    if (part.vy > z.maxFallSpeed) part.vy = z.maxFallSpeed;
+    if (part.vx > z.maxFlySpeed) part.vx = z.maxFlySpeed;
+    if (part.vx < -z.maxFlySpeed) part.vx = -z.maxFlySpeed;
+  }
+  // Ikat otomatis: peti yang diletakkan dekat kereta menempel lewat tali.
+  for (const body of game.world.bodies) {
+    if (body.kind !== 'crate' || body.delivered || body.cargo) continue;
+    if (Math.hypot(body.x - chassis.x, body.y - chassis.y) < z.strapDistance) {
+      strapCargo(game.world, chassis, body);
+    }
+  }
+  // Kargo di air tenggelam; kargo di zona target terkirim (+100).
+  for (const body of [...game.world.bodies]) {
+    if (body.kind !== 'crate') continue;
+    if (body.y > z.water.top && body.x > z.water.x0 && body.x < z.water.x1) {
+      game.world.removeBody(body);
+      game.world.spawnParticles(body.x, z.water.top, 26, '#90e0ef', 260);
+      game.world.spawnParticles(body.x, z.water.top, 12, '#ffffff', 180);
+      game.sound.impact(0.6);
+      game.showSkyhookMessage('Kargo jatuh ke air!');
+      continue;
+    }
+    if (!body.delivered && body.x > z.target.x0 && body.x < z.target.x1
+      && body.y > z.target.y0 && body.y < CONFIG.groundTop) {
+      body.delivered = true;
+      body.label = '✓';
+      game.score += z.deliveryScore;
+      sk.delivered++;
+      game.world.spawnParticles(body.x, body.y, 30, '#80ed99', 260);
+      game.sound.place();
+      game.showSkyhookMessage('Kargo sampai! +100');
+      // Lepas tali supaya peti tinggal di zona target.
+      game.world.joints = game.world.joints.filter((j) => j.a !== body && j.b !== body);
+      updateHud();
+    }
+  }
+}
+
+// Dipakai adegan tangkapan layar untuk mensimulasikan penerbangan.
+game.skyhookStep = function skyhookStep(dt) {
+  skyhookPhysics(dt);
 };
 
 game.restart = function restart() {
@@ -162,6 +290,7 @@ function buildToolbar() {
       game.input.tool = tool.id;
       game.refreshToolbar();
       game.sound.unlock();
+      button.blur();
     });
     bar.appendChild(button);
   }
@@ -174,6 +303,7 @@ function buildToolbar() {
     button.addEventListener('click', () => {
       applyPreset(preset.id);
       game.sound.unlock();
+      button.blur();
     });
     presets.appendChild(button);
   }
@@ -185,6 +315,10 @@ function applyPreset(id) {
   else if (id === 'domino') buildDominoes(game.world, 5);
   else if (id === 'pyramid') buildPyramid(game.world);
   else if (id === 'ramp') buildRamp(game.world);
+  else if (id === 'skyhook') {
+    game.enableSkyhook();
+    return;
+  }
   updateHud();
 }
 
@@ -215,6 +349,7 @@ function frame(timestamp) {
   const dt = Math.min(0.05, (timestamp - game.lastFrame) / 1000 || 0.016);
   game.lastFrame = timestamp;
   if (game.started && !game.paused) {
+    if (game.skyhook) skyhookPhysics(dt);
     // Dua langkah kecil per frame supaya tabrakan cepat tetap stabil.
     game.world.step(dt / 2);
     game.world.step(dt / 2);
@@ -245,6 +380,22 @@ function boot() {
     updateHud();
   });
   slider.addEventListener('change', () => game.sound.unlock());
+
+  // Tombol layar mode Skyhook Yard: tahan untuk dorong / setir.
+  function holdButton(id, on, off) {
+    const button = document.getElementById(id);
+    button.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      on();
+      game.sound.unlock();
+    });
+    for (const name of ['pointerup', 'pointerleave', 'pointercancel']) {
+      button.addEventListener(name, off);
+    }
+  }
+  holdButton('btn-thrust', () => { game.thrustHeld = true; }, () => { game.thrustHeld = false; });
+  holdButton('btn-left', () => { game.btnLeft = true; }, () => { game.btnLeft = false; });
+  holdButton('btn-right', () => { game.btnRight = true; }, () => { game.btnRight = false; });
 
   // Adegan tangkapan layar (?shot=...) atau adegan pembuka biasa.
   const shot = shotNameFromUrl(window.location.search);

@@ -77,6 +77,58 @@
     align-items: center;
   }
   #challenge-banner.done { background: rgba(128, 237, 153, 0.94); }
+  .hidden { display: none !important; }
+  #skyhook-banner {
+    background: rgba(247, 127, 0, 0.94);
+    color: #fff;
+    padding: 5px 14px;
+    font-weight: 700;
+    font-size: 14px;
+    text-align: center;
+  }
+  #skyhook-toast {
+    position: absolute;
+    top: 190px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    background: rgba(29, 53, 87, 0.92);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 800;
+    padding: 10px 26px;
+    border-radius: 12px;
+    border: 3px solid #ffd166;
+    white-space: nowrap;
+  }
+  #skyhook-controls {
+    position: absolute;
+    right: 12px;
+    bottom: 48px;
+    z-index: 6;
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+  }
+  .sky-btn {
+    border: 2px solid #1d3557;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #1d3557;
+    font-weight: 800;
+    font-size: 15px;
+    padding: 10px 14px;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+  }
+  .sky-btn.big {
+    background: #f77f00;
+    color: #fff;
+    font-size: 18px;
+    padding: 14px 20px;
+  }
+  .sky-btn:active { background: #ffd166; }
   #challenge-track {
     flex: 1;
     height: 12px;
@@ -138,6 +190,13 @@
       <span>Gravitasi: <b id="hud-gravity">1.0x</b></span>
       <span>Status: <b id="hud-state">Berjalan</b></span>
     </div>
+    <div id="skyhook-banner" class="hidden">🚀 Skyhook Yard — Bangun kereta roket, ikat kargo, terbang ke zona hijau — jangan sampai kargo jatuh ke air! &nbsp;•&nbsp; Tahan Spasi = dorong roket &nbsp;•&nbsp; A/D atau ←/→ = setir</div>
+  </div>
+  <div id="skyhook-toast" class="hidden"></div>
+  <div id="skyhook-controls" class="hidden">
+    <button id="btn-left" class="sky-btn" type="button">◀ Kiri</button>
+    <button id="btn-thrust" class="sky-btn big" type="button">🚀 Dorong</button>
+    <button id="btn-right" class="sky-btn" type="button">Kanan ▶</button>
   </div>
   <div id="challenge-banner">
     <span id="challenge-text">Tantangan: bangun menara setinggi 8 m</span>
@@ -147,8 +206,10 @@
     <h2>🌻 Taman Gravitasi</h2>
     <p>Bangun menara, jembatan, dan kendaraan dari kotak, papan, dan roda — lalu lihat fisika bekerja. Ledakkan menaramu, balik gravitasinya, dan bangun lagi yang lebih tinggi!</p>
     <p>Tantangan: menara setinggi 8 meter. Skor naik dari setiap benturan dan keruntuhan.</p>
+    <p>Mode baru: Skyhook Yard — terbangkan kereta roket dan antar kargo ke zona hijau. Jangan sampai kargo jatuh ke air!</p>
     <button id="btn-start" type="button">▶ Mulai Bermain</button>
-    <p>Klik = pakai perkakas &nbsp;•&nbsp; 1–0 = ganti perkakas &nbsp;•&nbsp; Spasi = jeda &nbsp;•&nbsp; G = balik gravitasi &nbsp;•&nbsp; C = bersihkan &nbsp;•&nbsp; R = mulai ulang</p>
+    <p>Klik = pakai perkakas &nbsp;•&nbsp; 1–0 = ganti perkakas &nbsp;•&nbsp; Spasi = jeda &nbsp;•&nbsp; P = jeda &nbsp;•&nbsp; G = balik gravitasi &nbsp;•&nbsp; C = bersihkan &nbsp;•&nbsp; R = mulai ulang</p>
+    <p>Di Skyhook Yard: tahan Spasi = dorong roket, A/D atau ←/→ = setir.</p>
   </div>
 </div>
 
