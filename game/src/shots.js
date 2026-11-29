@@ -7,7 +7,8 @@
 import { CONFIG } from './config.js';
 import { makeRandom, randomRange } from './random.js';
 import {
-  buildBridge, buildDominoes, buildOpeningScene, buildPyramid, buildRamp, buildTower,
+  buildBridge, buildDominoes, buildOpeningScene, buildPyramid, buildRamp,
+  buildSuspensionBridge, buildTower, buildTwinTowers,
   spawnBall, spawnBouncy, spawnBox, spawnVehicle,
 } from './world.js';
 
@@ -49,48 +50,39 @@ export function applyShot(game, name, seed) {
   }
 
   if (name === 'collapse') {
-    // Menara yang baru saja diledakkan: papan dan kotak beterbangan.
+    // Menara Kembar yang baru saja diledakkan di kakinya: kotak, papan,
+    // dan bola beterbangan, asap dan debu di mana-mana.
     game.hideTitle();
-    buildTower(world, seed);
-    buildPyramid(world);
+    buildTwinTowers(world);
     settle(game, 0.4);
-    game.detonate(230, CONFIG.groundTop - 260, true);
-    settle(game, 0.55);
+    game.detonate(288, CONFIG.groundTop - 120, true);
+    settle(game, 0.7);
     return 'collapse';
   }
 
   if (name === 'vehicle') {
-    // Kendaraan di udara di atas jalan miring, jembatan terlihat.
+    // Kendaraan melintasi Jembatan Gantung yang bergoyang, peti berat
+    // jatuh di tengah dek — dek melengkung dan berayun.
     game.hideTitle();
-    buildRamp(world);
-    buildBridge(world);
-    const car = spawnVehicle(world, 250, CONFIG.groundTop - 460);
-    if (car.chassis) {
-      car.chassis.vx = 460;
-      car.chassis.vy = -170;
-      car.chassis.angVel = 0.4;
-    }
-    if (car.wheelBack) car.wheelBack.vx = 460;
-    if (car.wheelFront) car.wheelFront.vx = 460;
-    spawnBox(world, 700, 200, 52);
-    spawnBall(world, 950, 140, 22);
+    buildSuspensionBridge(world);
     settle(game, 0.55);
     return 'vehicle';
   }
 
   if (name === 'skyhook') {
-    // Kereta roket + kargo terikat sedang terbang di atas kolam air.
+    // Kereta roket + kargo terikat sedang terbang di atas kolam air
+    // dengan jejak asap tebal di belakangnya.
     game.hideTitle();
     game.enableSkyhook();
     game.thrustHeld = true;
     game.steerHeld = 1;
-    for (let i = 0; i < 54; i++) {
+    for (let i = 0; i < 56; i++) {
       game.skyhookStep(1 / 60);
       world.step(1 / 60);
     }
     game.thrustHeld = false;
     game.steerHeld = 0;
-    settle(game, 0.25);
+    settle(game, 0.2);
     return 'skyhook';
   }
 

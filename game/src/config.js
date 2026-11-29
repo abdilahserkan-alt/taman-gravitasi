@@ -67,7 +67,9 @@ export const TOOLS = [
 // Adegan siap pakai di toolbar preset.
 export const PRESETS = [
   { id: 'tower', label: 'Menara' },
+  { id: 'twin', label: 'Menara Kembar' },
   { id: 'bridge', label: 'Jembatan' },
+  { id: 'suspension', label: 'Jembatan Gantung' },
   { id: 'domino', label: 'Domino' },
   { id: 'pyramid', label: 'Piramida' },
   { id: 'ramp', label: 'Jalan Miring' },

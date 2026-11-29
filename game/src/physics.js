@@ -81,6 +81,8 @@ export function createWorld(onImpact) {
     gravityScale: 1,
     grab: null, // { body, lx, ly, tx, ty }
     time: 0,
+    shake: 0, // getaran layar: meluruh tiap langkah, dipakai perender
+    flash: 0, // kilat ledakan: meluruh tiap langkah, dipakai perender
 
     addBody(body) {
       if (this.bodies.length >= CONFIG.maxBodies) return null;
@@ -128,20 +130,61 @@ export function createWorld(onImpact) {
         body.angVel += (Math.random() - 0.5) * 6 * fall;
         hit++;
       }
-      for (let i = 0; i < 42; i++) {
+      // Api + puing beterbangan + asap tebal, layar bergetar + kilat.
+      for (let i = 0; i < 64; i++) {
         const angle = Math.random() * Math.PI * 2;
-        const speed = 120 + Math.random() * 520;
+        const speed = 120 + Math.random() * 560;
         this.particles.push({
           x, y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 120,
-          life: 0.5 + Math.random() * 0.6,
-          maxLife: 1.1,
-          size: 3 + Math.random() * 6,
-          color: ['#ff9f1c', '#ff5d5d', '#ffd166', '#8d99ae'][i % 4],
+          vy: Math.sin(angle) * speed - 140,
+          life: 0.5 + Math.random() * 0.7,
+          maxLife: 1.2,
+          size: 3 + Math.random() * 7,
+          color: ['#ff9f1c', '#ff5d5d', '#ffd166', '#8d99ae', '#6c757d'][i % 5],
         });
       }
+      this.spawnSmoke(x, y, 14);
+      this.shake = Math.max(this.shake, 16);
+      this.flash = 0.9;
       return hit;
+    },
+
+    // Asap tebal: partikel abu-abu besar yang membumbung pelan dan
+    // membesar sambil memudar — jejak roket dan sisa ledakan.
+    spawnSmoke(x, y, count) {
+      for (let i = 0; i < count; i++) {
+        this.particles.push({
+          x: x + (Math.random() - 0.5) * 14,
+          y: y + (Math.random() - 0.5) * 10,
+          vx: (Math.random() - 0.5) * 60,
+          vy: -30 - Math.random() * 60,
+          life: 0.9 + Math.random() * 0.9,
+          maxLife: 1.8,
+          size: 7 + Math.random() * 8,
+          color: ['#9aa0a6', '#6c757d', '#adb5bd', '#ced4da'][i % 4],
+          grav: 0.08,
+          grow: 1.6,
+        });
+      }
+    },
+
+    // Debu benturan: partikel cokelat-abu yang menyembur dari tanah.
+    spawnDust(x, y, count) {
+      for (let i = 0; i < count; i++) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+        const speed = 60 + Math.random() * 180;
+        this.particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.4 + Math.random() * 0.5,
+          maxLife: 0.9,
+          size: 3 + Math.random() * 5,
+          color: ['#b08954', '#8d99ae', '#d9c7a7'][i % 3],
+          grav: 0.5,
+        });
+      }
     },
 
     spawnParticles(x, y, count, color, speed) {
@@ -184,7 +227,7 @@ export function createWorld(onImpact) {
         this.solveJoints();
         this.solveCollisions(iter === 0);
       }
-      // Partikel: jatuh, memudar, hilang.
+      // Partikel: jatuh, memudar, hilang. Asap hampir tidak jatuh.
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.life -= dt;
@@ -192,10 +235,13 @@ export function createWorld(onImpact) {
           this.particles.splice(i, 1);
           continue;
         }
-        p.vy += g * 0.6 * dt;
+        p.vy += g * (p.grav ?? 0.6) * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
       }
+      // Getaran layar dan kilat ledakan meluruh cepat.
+      this.shake = Math.max(0, this.shake - dt * 34);
+      this.flash = Math.max(0, this.flash - dt * 2.4);
     },
 
     applyGrab(dt) {
@@ -224,7 +270,10 @@ export function createWorld(onImpact) {
         const error = dist - joint.rest;
         const totalInv = joint.a.invMass + joint.b.invMass;
         if (totalInv === 0) continue;
-        const correction = error * 0.6;
+        // Koreksi 0,8 (bukan 0,6): sendi harus cukup kaku menahan
+        // beban berat seperti kendaraan di atas Jembatan Gantung —
+        // kalau tidak, dek melorot dalam dan terlipat.
+        const correction = error * 0.8;
         joint.a.x += dx * correction * (joint.a.invMass / totalInv);
         joint.a.y += dy * correction * (joint.a.invMass / totalInv);
         joint.b.x -= dx * correction * (joint.b.invMass / totalInv);

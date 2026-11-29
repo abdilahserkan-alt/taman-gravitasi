@@ -11,7 +11,8 @@ import { applyShot, exposeTaman, markShotReady, shotNameFromUrl } from './shots.
 import { seedFromUrl } from './random.js';
 import {
   buildBridge, buildBounds, buildDominoes, buildOpeningScene, buildPyramid,
-  buildRamp, buildSkyhookYard, buildTower, strapCargo,
+  buildRamp, buildSkyhookYard, buildSuspensionBridge, buildTower,
+  buildTwinTowers, strapCargo,
 } from './world.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -48,6 +49,11 @@ function onImpact(strength, x, y, color) {
   const gained = Math.round(strength * 5);
   game.score += gained;
   game.world.spawnParticles(x, y, Math.round(3 + strength * 8), color, 140);
+  // Benturan keras: debu menyembur dan layar bergetar sedikit.
+  if (strength > 0.45) {
+    game.world.spawnDust(x, y, Math.round(4 + strength * 10));
+    game.world.shake = Math.max(game.world.shake, strength * 7);
+  }
   // Runtuh: banyak benturan keras dalam waktu singkat memberi bonus.
   game.collapseBonus += gained;
 }
@@ -175,13 +181,14 @@ function skyhookPhysics(dt) {
   const z = CONFIG.skyhook;
   if (game.thrustHeld) {
     for (const part of parts) part.vy -= z.thrustAccel * dt;
-    // Api pendorong di bawah sasis.
+    // Api pendorong di bawah sasis + jejak asap tebal.
     const c = Math.cos(chassis.angle);
     const s = Math.sin(chassis.angle);
     const nx = chassis.x - s * 20;
     const ny = chassis.y + c * 20;
     game.world.spawnParticles(nx, ny, 2, '#ff9f1c', 190);
     game.world.spawnParticles(nx, ny, 1, '#ffd166', 150);
+    game.world.spawnSmoke(nx, ny + 6, 3);
   }
   const steer = effectiveSteer();
   if (steer !== 0) {
@@ -311,7 +318,9 @@ function buildToolbar() {
 
 function applyPreset(id) {
   if (id === 'tower') buildTower(game.world, 3);
+  else if (id === 'twin') buildTwinTowers(game.world);
   else if (id === 'bridge') buildBridge(game.world);
+  else if (id === 'suspension') buildSuspensionBridge(game.world);
   else if (id === 'domino') buildDominoes(game.world, 5);
   else if (id === 'pyramid') buildPyramid(game.world);
   else if (id === 'ramp') buildRamp(game.world);

@@ -134,8 +134,12 @@ export function buildSkyhookYard(world) {
     cargo = spawnCrate(world, 180, CONFIG.groundTop - 69 - 17 - 29 - 2, 58);
     if (cargo) strapCargo(world, cart.chassis, cargo);
   }
-  spawnCrate(world, 330, CONFIG.groundTop - 29, 58);
-  spawnPlank(world, 330, CONFIG.groundTop - 100, 0);
+  // Peti cadangan DI BELAKANG landasan, bukan di jalur lepas landas:
+  // kereta yang melesat ke kanan sebelumnya menabrak peti dan papan
+  // di depannya sampai tercebur ke air ("Kargo jatuh ke air!" padahal
+  // kargo utama masih terikat). Peti cadangan tetap bisa diraih
+  // dengan perkakas Pegang dan diikat dekat kereta.
+  spawnCrate(world, 60, CONFIG.groundTop - 29, 58);
   return { cart, cargo };
 }
 
@@ -157,6 +161,111 @@ export function buildTower(world, seed = 1) {
   }
   const topY = CONFIG.groundTop - 26 - (rows - 1) * 52;
   spawnBall(world, baseX, topY - 26 - 24 - 2, 24);
+}
+
+// Menara Kembar: dua menara setinggi 8 baris yang dihubungkan papan di
+// puncak, masing-masing dengan bola di atasnya. Satu bom di kaki menara
+// kiri meruntuhkan keduanya berantai — papan penghubung menarik menara
+// kedua ikut roboh. Dipakai juga adegan tangkapan "collapse".
+export function buildTwinTowers(world) {
+  const rows = 8;
+  const towerXs = [260, 740];
+  for (const baseX of towerXs) {
+    for (let row = 0; row < rows; row++) {
+      const y = CONFIG.groundTop - 26 - row * 52;
+      spawnBox(world, baseX, y, 52);
+      spawnBox(world, baseX + 56, y, 52);
+    }
+    const topY = CONFIG.groundTop - 26 - (rows - 1) * 52;
+    spawnBall(world, baseX, topY - 26 - 24 - 2, 24);
+  }
+  // Papan penghubung di puncak: bertumpu pada kolom kanan menara kiri
+  // dan kolom kiri menara kanan.
+  const topY = CONFIG.groundTop - 26 - (rows - 1) * 52;
+  world.addBody(makeBody({
+    shape: 'rect', kind: 'plank', x: 528, y: topY - 26 - 9,
+    w: 380, h: 18, angle: 0,
+    color: CONFIG.colors.plank, restitution: 0.1, density: 0.8,
+  }));
+  // Bola kenyal di tengah papan penghubung — ikut terlempar saat runtuh.
+  spawnBouncy(world, 528, topY - 26 - 18 - 22, 20);
+}
+
+// Jembatan Gantung: dua tiang tetap, dek dari 6 papan yang diikat sendi
+// jarak ujung-ke-ujung sehingga bergoyang seperti tali. Kendaraan
+// melintas dari kiri dengan kecepatan awal; bola kenyal yang jatuh di
+// tengah membuat dek berayun. Landasan miring tetap di kedua ujung
+// supaya kendaraan bisa naik ke dek.
+//
+// Geometri dijaga supaya tidak ada yang tumpang tindih saat muncul:
+// dek SELURUHNYA berada di antara kedua tiang (tidak menyentuh tiang),
+// dengan celah 8 px antar papan — papan yang bertumpu pada tiang atau
+// bersentuhan tepat akan didorong solver tabrakan sampai rantai
+// berputar dan terbalik.
+export function buildSuspensionBridge(world) {
+  const postXs = [380, 900];
+  const postTop = 500;
+  for (const x of postXs) {
+    world.addBody(makeBody({
+      shape: 'rect', kind: 'post', x, y: postTop + 80,
+      w: 36, h: 160, angle: 0,
+      color: '#8d5a2b', fixed: true, friction: 0.8,
+    }));
+  }
+  // Landasan miring tetap dari tanah ke dekat ujung dek.
+  for (const [cx, cy, angle] of [[300, 600, -0.62], [980, 600, 0.62]]) {
+    world.addBody(makeBody({
+      shape: 'rect', kind: 'plank', x: cx, y: cy, w: 210, h: 16, angle,
+      color: CONFIG.colors.plank, fixed: true, friction: 0.6,
+    }));
+  }
+  // Dek: 6 papan (lebar 68, jarak pusat 72 — celah hanya 4 px supaya
+  // roda tidak terjedot di tiap sambungan), cukup berat supaya tidak
+  // mudah terpelanting saat kendaraan melintas.
+  const planks = [];
+  const count = 6;
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const x = 460 + i * 72;
+    const y = postTop + 12 + 18 * Math.sin(Math.PI * t);
+    const plank = world.addBody(makeBody({
+      shape: 'rect', kind: 'plank', x, y, w: 68, h: 14, angle: 0,
+      color: CONFIG.colors.plank, restitution: 0.1, density: 1.6,
+    }));
+    if (plank) planks.push(plank);
+  }
+  // Sendi: sudut atas-dalam tiang -> ujung papan pertama/terakhir,
+  // dan antar papan. Titik jangkar di ujung papan (setengah lebar 34 px).
+  const postLeft = world.bodies.find((b) => b.kind === 'post' && b.x === postXs[0]);
+  const postRight = world.bodies.find((b) => b.kind === 'post' && b.x === postXs[1]);
+  if (postLeft && planks[0]) world.addDistanceJoint(postLeft, planks[0], 18, -80, -34, 0);
+  for (let i = 0; i + 1 < planks.length; i++) {
+    world.addDistanceJoint(planks[i], planks[i + 1], 34, 0, -34, 0);
+  }
+  if (postRight && planks.length > 0) {
+    world.addDistanceJoint(planks[planks.length - 1], postRight, 34, 0, -18, -80);
+  }
+  // Pengaku silang: sendi yang melompati satu papan (ujung kiri ke
+  // ujung kiri, ujung kanan ke ujung kanan) membuat dek berperilaku
+  // seperti balok lentur, bukan rantai lemas — dek tetap bergoyang
+  // dari tali ujungnya, tapi tidak terlipat di bawah kendaraan.
+  for (let i = 0; i + 2 < planks.length; i++) {
+    world.addDistanceJoint(planks[i], planks[i + 2], -34, 0, -34, 0);
+    world.addDistanceJoint(planks[i], planks[i + 2], 34, 0, 34, 0);
+  }
+  // Kendaraan melintas dari ujung kiri dek dengan kecepatan awal
+  // yang cukup untuk menaklukkan lengkung dek.
+  const deckY = postTop + 12 + 18 * Math.sin(Math.PI * (1.5 / count));
+  const car = spawnVehicle(world, 500, deckY - 77);
+  if (car.chassis) {
+    car.chassis.vx = 280;
+    if (car.wheelBack) car.wheelBack.vx = 280;
+    if (car.wheelFront) car.wheelFront.vx = 280;
+  }
+  // Bola kenyal jatuh di tengah dek — memantul-mantul dan membuat
+  // dek berayun tanpa meruntuhkannya (peti berat terlalu berat).
+  spawnBouncy(world, 640, 300, 20);
+  return { planks };
 }
 
 export function buildBridge(world) {

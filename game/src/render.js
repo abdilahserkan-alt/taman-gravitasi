@@ -47,6 +47,28 @@ for (let i = 0; i < 14; i++) {
     petals: 5,
   });
 }
+// Bintang-bintang di langit senja dan kunang-kunang di atas tanah.
+const starSeed = makeRandom(7);
+const stars = [];
+for (let i = 0; i < 70; i++) {
+  stars.push({
+    x: starSeed() * CONFIG.width,
+    y: starSeed() * 220,
+    r: 0.8 + starSeed() * 1.6,
+    phase: starSeed() * Math.PI * 2,
+  });
+}
+const fireflySeed = makeRandom(1234);
+const fireflies = [];
+for (let i = 0; i < 22; i++) {
+  fireflies.push({
+    x: fireflySeed() * CONFIG.width,
+    y: CONFIG.groundTop - 160 + fireflySeed() * 150,
+    phase: fireflySeed() * Math.PI * 2,
+    speed: 0.4 + fireflySeed() * 0.8,
+    range: 18 + fireflySeed() * 30,
+  });
+}
 
 function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -57,6 +79,12 @@ function shade(hex, amount) {
 }
 
 export function drawWorld(ctx, world, time, trails) {
+  ctx.save();
+  // Getaran layar saat ledakan / runtuhan besar.
+  if (world.shake > 0.2) {
+    const s = world.shake;
+    ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
+  }
   drawSky(ctx, time);
   drawGround(ctx);
   if (world.skyhookZones) {
@@ -68,28 +96,83 @@ export function drawWorld(ctx, world, time, trails) {
   if (world.skyhookZones) drawStraps(ctx, world);
   drawParticles(ctx, world.particles);
   if (world.grab) drawGrabLine(ctx, world.grab);
+  drawFireflies(ctx, time);
+  // Kilat oranye sesaat setelah ledakan.
+  if (world.flash > 0.01) {
+    ctx.fillStyle = `rgba(255, 150, 40, ${world.flash * 0.28})`;
+    ctx.fillRect(-20, -20, CONFIG.width + 40, CONFIG.height + 40);
+  }
+  ctx.restore();
 }
 
-// Kolam air Skyhook Yard: permukaan bergelombang di atas tanah.
+// Kunang-kunang: titik kuning berdenyut yang melayang di atas tanah.
+function drawFireflies(ctx, time) {
+  for (const f of fireflies) {
+    const x = f.x + Math.sin(time * f.speed + f.phase) * f.range;
+    const y = f.y + Math.cos(time * f.speed * 0.7 + f.phase) * 12;
+    const glow = 0.35 + 0.65 * Math.max(0, Math.sin(time * 1.6 + f.phase));
+    ctx.save();
+    ctx.globalAlpha = glow;
+    ctx.fillStyle = '#ffe66d';
+    ctx.beginPath();
+    ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = glow * 0.25;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// Kolam air Skyhook Yard: permukaan berombak di atas tanah, dengan
+// buih dan pantulan matahari senja.
 function drawWater(ctx, water, time) {
   const grad = ctx.createLinearGradient(0, water.top, 0, CONFIG.height);
-  grad.addColorStop(0, 'rgba(33, 158, 188, 0.9)');
-  grad.addColorStop(1, 'rgba(2, 62, 138, 0.95)');
+  grad.addColorStop(0, 'rgba(23, 120, 170, 0.92)');
+  grad.addColorStop(1, 'rgba(6, 40, 90, 0.96)');
   ctx.fillStyle = grad;
   ctx.fillRect(water.x0, water.top, water.x1 - water.x0, CONFIG.height - water.top);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  // Pantulan matahari: garis-garis oranye yang bergoyang.
+  ctx.fillStyle = 'rgba(255, 159, 28, 0.35)';
+  for (let i = 0; i < 5; i++) {
+    const y = water.top + 12 + i * 12;
+    const w = 60 + ((i * 37) % 90);
+    const x = (water.x0 + water.x1) / 2 - w / 2 + Math.sin(time * 1.8 + i * 1.3) * 14;
+    ctx.fillRect(x, y, w, 3);
+  }
+  // Dua lapis ombak.
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  for (let x = water.x0; x <= water.x1; x += 16) {
-    const y = water.top + Math.sin(x * 0.03 + time * 2.2) * 3;
+  for (let x = water.x0; x <= water.x1; x += 14) {
+    const y = water.top + Math.sin(x * 0.03 + time * 2.4) * 5 + Math.sin(x * 0.011 - time * 1.4) * 3;
     if (x === water.x0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.strokeStyle = 'rgba(144, 224, 239, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = water.x0; x <= water.x1; x += 14) {
+    const y = water.top + 10 + Math.sin(x * 0.025 - time * 1.9) * 4;
+    if (x === water.x0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  // Buih putih yang muncul-hilang di permukaan.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  for (let i = 0; i < 12; i++) {
+    const fx = water.x0 + ((i * 97 + time * 22) % (water.x1 - water.x0));
+    const fy = water.top + 6 + Math.sin(fx * 0.05 + time * 3) * 4;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 2 + (i % 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
   ctx.font = 'bold 15px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('AIR — JANGAN JATUH!', (water.x0 + water.x1) / 2, water.top + 28);
+  ctx.fillText('AIR — JANGAN JATUH!', (water.x0 + water.x1) / 2, water.top + 34);
 }
 
 // Zona target di kanan: kotak hijau bergaris putus-putus + bendera.
@@ -143,39 +226,64 @@ function drawStraps(ctx, world) {
   ctx.restore();
 }
 
+// Langit senja yang dramatis: ungu pekat di atas, oranye membara di
+// cakrawala, matahari terbenam besar, bintang yang mulai muncul, dan
+// awan hangat yang hanyut.
 function drawSky(ctx, time) {
   const sky = ctx.createLinearGradient(0, 0, 0, CONFIG.height);
-  sky.addColorStop(0, '#7ec8f7');
-  sky.addColorStop(0.55, '#aee3f9');
-  sky.addColorStop(1, '#e8f7e3');
+  sky.addColorStop(0, '#241b4d');
+  sky.addColorStop(0.35, '#6d3b8e');
+  sky.addColorStop(0.62, '#e2607a');
+  sky.addColorStop(0.8, '#ff9e5e');
+  sky.addColorStop(1, '#ffd166');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
-  // Matahari dengan sinar.
-  const sunX = 1090;
-  const sunY = 92;
+  // Bintang-bintang yang berkelip di langit atas.
+  for (const star of stars) {
+    const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(time * 1.4 + star.phase));
+    ctx.save();
+    ctx.globalAlpha = twinkle * 0.9;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Matahari terbenam: besar, oranye, dengan halo.
+  const sunX = 1060;
+  const sunY = 470;
   ctx.save();
-  ctx.fillStyle = '#ffd93b';
+  const halo = ctx.createRadialGradient(sunX, sunY, 20, sunX, sunY, 190);
+  halo.addColorStop(0, 'rgba(255, 190, 80, 0.55)');
+  halo.addColorStop(1, 'rgba(255, 190, 80, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 190, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffbe50';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 58, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff8c42';
   ctx.beginPath();
   ctx.arc(sunX, sunY, 46, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 217, 59, 0.55)';
-  ctx.lineWidth = 6;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + time * 0.05;
-    ctx.beginPath();
-    ctx.moveTo(sunX + Math.cos(a) * 54, sunY + Math.sin(a) * 54);
-    ctx.lineTo(sunX + Math.cos(a) * 72, sunY + Math.sin(a) * 72);
-    ctx.stroke();
-  }
   ctx.restore();
 
-  // Awan hanyut perlahan.
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  // Awan senja: ungu-merah muda, hanyut perlahan.
   for (const cloud of clouds) {
     const cx = ((cloud.x + time * cloud.speed) % (CONFIG.width + 220)) - 110;
     const cy = cloud.y;
     const s = cloud.scale;
+    ctx.fillStyle = 'rgba(255, 183, 197, 0.55)';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 6 * s, 26 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 28 * s, cy - 2 * s, 22 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 56 * s, cy + 6 * s, 24 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 236, 210, 0.75)';
     ctx.beginPath();
     ctx.arc(cx, cy, 26 * s, 0, Math.PI * 2);
     ctx.arc(cx + 28 * s, cy - 8 * s, 22 * s, 0, Math.PI * 2);
@@ -186,20 +294,23 @@ function drawSky(ctx, time) {
 
 function drawGround(ctx) {
   const g = ctx.createLinearGradient(0, CONFIG.groundTop, 0, CONFIG.height);
-  g.addColorStop(0, '#6cbf7f');
-  g.addColorStop(1, '#3e8e52');
+  g.addColorStop(0, '#4e9a5f');
+  g.addColorStop(1, '#27543a');
   ctx.fillStyle = g;
   ctx.fillRect(0, CONFIG.groundTop, CONFIG.width, CONFIG.height - CONFIG.groundTop);
   // Garis rumput di tepi atas tanah.
-  ctx.fillStyle = '#2f7a44';
+  ctx.fillStyle = '#1e4a2c';
   ctx.fillRect(0, CONFIG.groundTop, CONFIG.width, 5);
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  // Cahaya senja menyapu tepi atas tanah.
+  ctx.fillStyle = 'rgba(255, 158, 94, 0.35)';
+  ctx.fillRect(0, CONFIG.groundTop, CONFIG.width, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
   for (const s of speckles) {
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.strokeStyle = '#2f7a44';
+  ctx.strokeStyle = '#1e4a2c';
   ctx.lineWidth = 2;
   for (const tuft of grassTufts) {
     ctx.beginPath();
@@ -356,8 +467,10 @@ function drawParticles(ctx, particles) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
+    // Asap membesar sambil memudar.
+    const size = p.size * (1 + (1 - p.life / p.maxLife) * (p.grow || 0));
     ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
